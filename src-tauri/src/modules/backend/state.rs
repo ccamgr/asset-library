@@ -129,7 +129,7 @@ pub(super) fn restore_window_state(window: &WebviewWindow, state: &AppState) -> 
 }
 
 pub(super) fn save_window_state(window: &Window) {
-    let Ok(size) = window.outer_size() else {
+    let Ok(size) = window.inner_size() else {
         return;
     };
     let Ok(position) = window.outer_position() else {

@@ -368,3 +368,9 @@ pub(crate) fn booth_metadata_url(product_url: &str) -> Result<String, String> {
     };
     Ok(format!("{scheme}{host}/{path_prefix}items/{item_id}.json"))
 }
+
+pub(crate) fn booth_product_id(product_url: &str) -> Option<String> {
+    let metadata_url = booth_metadata_url(product_url).ok()?;
+    let filename = metadata_url.rsplit('/').next()?;
+    Some(filename.strip_suffix(".json")?.to_owned())
+}

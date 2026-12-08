@@ -32,6 +32,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         count_legacy_archives,
         start_legacy_import,
         list_assets,
+        list_duplicate_candidates,
+        merge_duplicate_assets,
         get_asset_detail,
         update_asset,
         get_booth_import_settings,

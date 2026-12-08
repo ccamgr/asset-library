@@ -40,6 +40,7 @@ export type Detail = {
   createdAt: number;
   updatedAt: number;
   coverPath: string | null;
+  coverSourcePath: string | null;
   tags: Tag[];
   categories: Category[];
   files: FileItem[];

@@ -224,6 +224,7 @@ pub(super) fn asset_detail(
         note,
         created_at,
         updated_at,
+        cover_source_path: cover_path.clone(),
         cover_path: cover_path.and_then(|path| {
             cached_thumbnail_path(library_root, asset_id)
                 .ok()

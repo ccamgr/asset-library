@@ -140,6 +140,48 @@ pub(super) struct AssetRelationView {
     pub(super) direction: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MergeRelationSelection {
+    pub(super) asset_id: String,
+    pub(super) relation_type: String,
+    pub(super) direction: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MergeObservedMetadata {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) creator: Option<String>,
+    pub(super) product_url: Option<String>,
+    pub(super) note: Option<String>,
+    pub(super) cover_source_path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MergeAssetsRequest {
+    pub(super) target_id: String,
+    pub(super) source_id: String,
+    pub(super) target_updated_at: i64,
+    pub(super) source_updated_at: i64,
+    pub(super) title: String,
+    pub(super) creator: Option<String>,
+    pub(super) product_url: Option<String>,
+    pub(super) note: Option<String>,
+    pub(super) category_id: Option<String>,
+    pub(super) cover_asset_id: Option<String>,
+    pub(super) tag_ids: Vec<String>,
+    pub(super) file_ids: Vec<String>,
+    pub(super) observed_file_ids: Vec<String>,
+    pub(super) observed_tag_ids: Vec<String>,
+    pub(super) observed_category_ids: Vec<String>,
+    pub(super) observed_relations: Vec<MergeRelationSelection>,
+    pub(super) observed_metadata: Vec<MergeObservedMetadata>,
+    pub(super) relations: Vec<MergeRelationSelection>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AssetDetail {
@@ -151,6 +193,7 @@ pub(super) struct AssetDetail {
     pub(super) created_at: i64,
     pub(super) updated_at: i64,
     pub(super) cover_path: Option<String>,
+    pub(super) cover_source_path: Option<String>,
     pub(super) tags: Vec<Tag>,
     pub(super) categories: Vec<Category>,
     pub(super) files: Vec<AssetFileView>,

@@ -7,6 +7,7 @@ import { confirmDialog } from "./lib/confirm-dialog";
 import { appendPath, directoryOf } from "./lib/utils";
 import { AssetDialog } from "./components/AssetDialog";
 import { AssetEditDialog } from "./components/AssetEditDialog";
+import { MergeAssetsDialog, type MergeSelection } from "./components/MergeAssetsDialog";
 import { LegacyImportDialog } from "./components/LegacyImportDialog";
 import { SetupScreen } from "./components/SetupScreen";
 import { LibraryPane } from "./components/LibraryPane";
@@ -63,6 +64,8 @@ function App() {
     useState<string | null>(null);
   const [assetDialogOpen, setAssetDialogOpen] = useState(false);
   const [assetEditDialogOpen, setAssetEditDialogOpen] = useState(false);
+  const [mergeCandidate, setMergeCandidate] = useState<Detail | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [legacyImportOpen, setLegacyImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -506,6 +509,14 @@ function App() {
         <AssetDetailPane
           detail={selected}
           busy={busy}
+          onError={reportFailure}
+          onMerge={async (id) => {
+            setBusy(true);
+            setMergeError(null);
+            try { setMergeCandidate(await invoke<Detail>("get_asset_detail", { assetId: id })); }
+            catch (error) { reportFailure(error); }
+            finally { setBusy(false); }
+          }}
           onClose={() => setSelected(null)}
           onEdit={() => setAssetEditDialogOpen(true)}
           onRevealDirectory={async (assetId) => {
@@ -567,6 +578,24 @@ function App() {
         onDismissLegacyNotice={() => setLegacyImportNotice(null)}
         onDismissBoothMetadataRefreshNotice={() => setBoothMetadataRefreshNotice(null)}
       />
+      {selected && mergeCandidate && <MergeAssetsDialog first={selected} second={mergeCandidate} tags={tags} categories={categories} busy={busy} error={mergeError} onClose={() => setMergeCandidate(null)} onSubmit={async (selection: MergeSelection) => {
+        setBusy(true);
+        setMergeError(null);
+        let merged = false;
+        try {
+          const cleanupFailures = await invoke<string[]>("merge_duplicate_assets", { request: selection });
+          merged = true;
+          setMergeCandidate(null);
+          await refresh();
+          await select(selection.targetId);
+          setMessage("アセットを統合しました");
+          if (cleanupFailures.length) setError(`統合は完了しましたが、不要ファイルを削除できませんでした: ${cleanupFailures.join(" / ")}`);
+        } catch (error) {
+          if (merged) { setSelected(null); setError(`統合は完了しましたが、表示を更新できませんでした: ${String(error)}`); }
+          else setMergeError(String(error));
+        }
+        finally { setBusy(false); }
+      }} />}
       {assetDialogOpen && (
         <AssetDialog
           tags={tags}

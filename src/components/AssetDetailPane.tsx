@@ -3,6 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { ChevronDown, ChevronUp, ExternalLink, FileOutput, FolderOpen, Pencil, Trash2, X } from "lucide-react";
 import type { Detail } from "../types";
 import { bytes } from "../lib/utils";
+import { invoke } from "../lib/api";
 
 const timestamp = (value: number) => new Date(value * 1000).toLocaleString("ja-JP");
 
@@ -16,10 +17,21 @@ type Props = {
   onOpenFile(fileId: string): void;
   onUrl(url: string): void;
   onSelect(id: string): void;
+  onError(error: unknown): void;
+  onMerge(id: string): void;
 };
 
-export function AssetDetailPane({ detail, busy, onClose, onEdit, onDeleteAsset, onRevealDirectory, onOpenFile, onUrl, onSelect }: Props) {
+export function AssetDetailPane({ detail, busy, onClose, onEdit, onDeleteAsset, onRevealDirectory, onOpenFile, onUrl, onSelect, onError, onMerge }: Props) {
   const [noteExpanded, setNoteExpanded] = useState(false);
+  const [duplicates, setDuplicates] = useState<{ id: string; title: string; reasons: string[] }[]>([]);
+  useEffect(() => {
+    let active = true;
+    setDuplicates([]);
+    if (detail) void invoke<{ id: string; title: string; reasons: string[] }[]>("list_duplicate_candidates", { assetId: detail.id })
+      .then((result) => { if (active) setDuplicates(result); })
+      .catch((error) => { if (active) onError(error); });
+    return () => { active = false; };
+  }, [detail]);
   const [noteOverflows, setNoteOverflows] = useState(false);
   const noteRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -57,6 +69,7 @@ export function AssetDetailPane({ detail, busy, onClose, onEdit, onDeleteAsset, 
         {detail.note ? <><p ref={noteRef} className={noteExpanded ? "detail-note expanded" : "detail-note"}>{detail.note}</p>{noteOverflows && <button className="secondary compact detail-note-toggle" onClick={() => setNoteExpanded((value) => !value)}>{noteExpanded ? <ChevronUp aria-hidden="true" size={18} /> : <ChevronDown aria-hidden="true" size={18} />}{noteExpanded ? "閉じる" : "続きを読む"}</button>}</> : <p className="muted">ノートはありません</p>}
       </section>
       <section className="detail-section"><b>関連アセット</b>{detail.relations.map((relation) => <button className="relation" key={`${relation.assetId}-${relation.relationType}-${relation.direction}`} onClick={() => onSelect(relation.assetId)}>{relation.title}</button>)}</section>
+      {duplicates.length > 0 && <section className="detail-section"><b>重複候補（{duplicates.length}件）</b>{duplicates.map((candidate) => <div key={candidate.id}><button className="relation" onClick={() => onSelect(candidate.id)}>{candidate.title}（{candidate.reasons.map((reason) => ({ url: "商品URL", title_creator: "名前と作者", filename: "ファイル名" }[reason] ?? reason)).join("・")}が一致）</button><button className="secondary compact" disabled={busy} onClick={() => onMerge(candidate.id)}>比較・統合</button></div>)}</section>}
     </aside>
   );
 }

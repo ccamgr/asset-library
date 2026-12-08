@@ -45,11 +45,12 @@ const assets: AnyRecord[] = mockAssets.map(([title, creator, category], index) =
     id,
     title,
     creator,
-    productUrl: `https://booth.pm/ja/items/${1000 + index}`,
+    productUrl: `https://booth.pm/ja/items/${index === 1 ? 1000 : 1000 + index}`,
     note: index === 0 ? "モックデータ" : "ブラウザプレビュー用のサンプルアセット",
     createdAt: 1_794_000_000 + index,
     updatedAt: 1_794_000_000 + index,
     coverPath: null,
+    coverSourcePath: null,
     tags: category ? [tags[0], ...(index % 2 === 0 ? [tags[1]] : [])] : [],
     categories: [categories[category]],
     files: [
@@ -84,6 +85,17 @@ const request = (args?: AnyRecord) => args?.request ?? {};
 async function mockInvoke<T>(command: string, args?: AnyRecord): Promise<T> {
   const data = request(args);
   switch (command) {
+    case "list_duplicate_candidates": {
+      const current = assets.find((asset) => asset.id === args?.assetId);
+      if (!current) return [] as T;
+      return assets.filter((asset) => asset.id !== current.id).flatMap((asset) => {
+        const reasons: string[] = [];
+        if (current.productUrl && current.productUrl === asset.productUrl) reasons.push("url");
+        if (current.title && current.creator && current.title === asset.title && current.creator === asset.creator) reasons.push("title_creator");
+        if (current.files.some((file: AnyRecord) => asset.files.some((other: AnyRecord) => file.originalFilename === other.originalFilename))) reasons.push("filename");
+        return reasons.length ? [{ id: asset.id, title: asset.title, reasons }] : [];
+      }) as T;
+    }
     case "get_library_status":
       return {
         defaultAssetStoragePath: "ブラウザプレビュー",
@@ -110,8 +122,11 @@ async function mockInvoke<T>(command: string, args?: AnyRecord): Promise<T> {
         )
         .slice(offset, offset + limit) as T;
     }
-    case "get_asset_detail":
-      return assets.find((asset) => asset.id === args?.assetId) as T;
+    case "get_asset_detail": {
+      const asset = assets.find((item) => item.id === args?.assetId);
+      if (!asset) throw new Error("アセットが見つかりません");
+      return structuredClone(asset) as T;
+    }
     case "list_tags":
       return tags as T;
     case "list_categories":
@@ -157,6 +172,7 @@ async function mockInvoke<T>(command: string, args?: AnyRecord): Promise<T> {
         createdAt: Math.floor(Date.now() / 1000),
         updatedAt: Math.floor(Date.now() / 1000),
         coverPath: null,
+        coverSourcePath: null,
         tags: tags.filter((tag) => (data.tagIds ?? []).includes(tag.id)),
         categories: categories.filter((category) =>
           (data.categoryIds ?? []).includes(category.id),
@@ -241,6 +257,47 @@ async function mockInvoke<T>(command: string, args?: AnyRecord): Promise<T> {
       const index = assets.findIndex((asset) => asset.id === args?.assetId);
       if (index >= 0) assets.splice(index, 1);
       return undefined as T;
+    }
+    case "merge_duplicate_assets": {
+      const target = assets.find((item) => item.id === data.targetId);
+      const source = assets.find((item) => item.id === data.sourceId);
+      if (!target || !source || target === source) throw new Error("アセットが見つかりません");
+      const observed = data.observedMetadata as AnyRecord[];
+      for (const asset of [target, source]) {
+        const snapshot = observed.find((item) => item.id === asset.id);
+        if (!snapshot || ["title", "creator", "productUrl", "note", "coverSourcePath"].some((key) => snapshot[key] !== asset[key])) throw new Error("アセット情報が変更されました。統合画面を開き直してください");
+      }
+      const actualFiles = [...target.files, ...source.files].map((file: AnyRecord) => file.id).sort();
+      if (JSON.stringify(actualFiles) !== JSON.stringify([...data.observedFileIds].sort())) throw new Error("ファイル構成が変更されました。統合画面を開き直してください");
+      const actualTags = [target, source].flatMap((asset) => asset.tags.map((item: AnyRecord) => `${asset.id}\u0000${item.id}`)).sort();
+      if (JSON.stringify(actualTags) !== JSON.stringify([...data.observedTagIds].sort())) throw new Error("タグが変更されました。統合画面を開き直してください");
+      const actualCategories = [target, source].flatMap((asset) => asset.categories.map((item: AnyRecord) => `${asset.id}\u0000${item.id}`)).sort();
+      if (JSON.stringify(actualCategories) !== JSON.stringify([...data.observedCategoryIds].sort())) throw new Error("カテゴリが変更されました。統合画面を開き直してください");
+      const relationKey = (item: AnyRecord) => `${item.assetId}\u0000${item.relationType}\u0000${item.direction}`;
+      const actualRelations = [...new Set([...target.relations, ...source.relations].filter((item) => item.assetId !== target.id && item.assetId !== source.id).map(relationKey))].sort();
+      const observedRelations = [...new Set((data.observedRelations as AnyRecord[]).map(relationKey))].sort();
+      if (JSON.stringify(actualRelations) !== JSON.stringify(observedRelations)) throw new Error("関連アセットが変更されました。統合画面を開き直してください");
+      const combinedRelations = [...target.relations, ...source.relations];
+      target.title = data.title;
+      target.creator = data.creator;
+      target.productUrl = data.productUrl;
+      target.note = data.note;
+      target.coverPath = assets.find((item) => item.id === data.coverAssetId)?.coverPath ?? null;
+      target.coverSourcePath = assets.find((item) => item.id === data.coverAssetId)?.coverSourcePath ?? null;
+      target.tags = tags.filter((item) => data.tagIds.includes(item.id));
+      target.categories = categories.filter((item) => item.id === data.categoryId);
+      target.files = [...target.files, ...source.files].filter((item) => data.fileIds.includes(item.id));
+      target.relations = [...new Map(combinedRelations.filter((item) => data.relations.some((selection: AnyRecord) => selection.assetId === item.assetId && selection.relationType === item.relationType && selection.direction === item.direction)).map((item) => [`${item.assetId}\u0000${item.relationType}\u0000${item.direction}`, item])).values()];
+      for (const asset of assets) {
+        if (asset === source || asset === target) continue;
+        asset.relations = asset.relations.filter((item: AnyRecord) => item.assetId !== source.id && item.assetId !== target.id);
+        for (const relation of target.relations.filter((item: AnyRecord) => item.assetId === asset.id)) {
+          asset.relations.push({ ...relation, assetId: target.id, title: target.title, direction: relation.direction === "incoming" ? "outgoing" : "incoming" });
+        }
+      }
+      target.updatedAt = Math.floor(Date.now() / 1000);
+      assets.splice(assets.indexOf(source), 1);
+      return [] as T;
     }
     case "add_asset_files": {
       const asset = assets.find((item) => item.id === data.assetId);

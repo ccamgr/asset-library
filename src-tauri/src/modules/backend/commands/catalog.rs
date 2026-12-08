@@ -152,3 +152,44 @@ pub(crate) fn update_asset(
 }
 
 use super::super::*;
+
+#[tauri::command]
+pub(crate) fn list_duplicate_candidates(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    asset_id: String,
+) -> Result<Vec<duplicates::DuplicateCandidate>, String> {
+    let locations = storage_locations(&app, &state).map_err(|error| error.to_string())?;
+    let connection =
+        Connection::open(&locations.database_path).map_err(|error| error.to_string())?;
+    duplicates::find_duplicate_candidates(&connection, &asset_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn merge_duplicate_assets(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: MergeAssetsRequest,
+) -> Result<Vec<String>, String> {
+    let locations = storage_locations(&app, &state).map_err(|error| error.to_string())?;
+    let target_id = request.target_id.clone();
+    let source_id = request.source_id.clone();
+    let database_path = locations.database_path.clone();
+    let asset_storage_root = locations.asset_storage_root.clone();
+    let cleanup_failures = tauri::async_runtime::spawn_blocking(move || {
+        duplicates::merge_selected_assets(&database_path, &asset_storage_root, &request)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    remove_cached_thumbnail(&locations.library_root, &target_id);
+    remove_cached_thumbnail(&locations.library_root, &source_id);
+    state.log(format!(
+        "assets merged target={} source={}",
+        target_id, source_id
+    ));
+    for failure in &cleanup_failures {
+        state.log(format!("asset merge cleanup failed: {failure}"));
+    }
+    Ok(cleanup_failures)
+}

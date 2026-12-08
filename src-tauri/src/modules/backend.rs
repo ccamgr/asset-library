@@ -53,6 +53,8 @@ mod commands;
 use commands::handler;
 mod database;
 use database::*;
+mod duplicates;
+mod product_urls;
 mod thumbnails;
 use thumbnails::*;
 mod storage;

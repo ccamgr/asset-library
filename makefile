@@ -21,6 +21,7 @@ build-front:  # build the React frontend only
 .PHONY: test test-rust check
 test:  # run all available tests and frontend type checks
 	@npm run build
+	@node tests/mock-merge.mjs
 	@cd src-tauri && cargo test
 test-rust:  # run Rust tests only
 	@cd src-tauri && cargo test
