@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { Download, Plus, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Download, Plus, Trash2, Undo2, X } from "lucide-react";
 import { open } from "../lib/dialog";
 import { invoke } from "../lib/api";
 import type { Category, Detail, Tag } from "../types";
 import { AssetLabels } from "./AssetLabels";
 import { CoverPreview } from "./CoverPreview";
 import { nameOf } from "../lib/utils";
+import { useFileDrop } from "../lib/useFileDrop";
 
 type Props = {
   asset: Detail;
@@ -33,6 +34,8 @@ export function AssetEditDialog({ asset, tags, categories, onClose, onDone, onEr
   const [filesToAdd, setFilesToAdd] = useState<string[]>([]);
   const [fileIdsToDelete, setFileIdsToDelete] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const addFiles = useCallback((paths: string[]) => setFilesToAdd((current) => [...new Set([...current, ...paths.filter(Boolean)])]), []);
+  const { active: isDropTargetActive, ...dropTarget } = useFileDrop<HTMLElement>(busy, addFiles);
   const isBoothUrl = /^(https?:\/\/)?(?:[\w-]+\.)?booth\.pm\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?items\/\d+(?:\.json)?(?:[/?#].*)?$/i.test(productUrl.trim());
 
   useEffect(() => {
@@ -132,7 +135,7 @@ export function AssetEditDialog({ asset, tags, categories, onClose, onDone, onEr
     try {
       const result = await open({ multiple: true, title: "追加するファイルを選択" });
       const paths = Array.isArray(result) ? result : result ? [result] : [];
-      setFilesToAdd((current) => [...new Set([...current, ...paths])]);
+      addFiles(paths);
     } catch (reason) {
       onError(String(reason));
     }
@@ -165,21 +168,22 @@ export function AssetEditDialog({ asset, tags, categories, onClose, onDone, onEr
             status={coverPath ? `手動選択: ${nameOf(coverPath)}` : boothCoverUrl ? "BOOTHから取得予定" : asset.coverPath ? "現在のカバー画像" : "カバー画像はありません"}
           />
         </section>
-        <section className="file-select">
+        <section {...dropTarget} className={`file-select file-select--editable${isDropTargetActive ? " is-dragging" : ""}`}>
           <div className="side-title"><b>ファイル</b><button className="secondary compact" disabled={busy} onClick={() => void chooseFiles()}><Plus aria-hidden="true" size={18} /> ファイルを追加</button></div>
-          <ul>
+          <p className="file-select__hint">このエリアにファイルをドラッグ＆ドロップして追加できます</p>
+          <ul className="file-edit-list">
             {asset.files.map((file) => (
-              <li key={file.id}>
-                {file.originalFilename}
+              <li key={file.id} className={fileIdsToDelete.includes(file.id) ? "file-edit-item is-deleted" : "file-edit-item"}>
+                <span className="file-edit-item__name">{file.originalFilename}</span>
                 <button
-                  className={fileIdsToDelete.includes(file.id) ? "secondary compact" : "icon-button"}
-                  aria-label={`${file.originalFilename}を削除対象にする`}
+                  className="icon-button"
+                  aria-label={fileIdsToDelete.includes(file.id) ? `${file.originalFilename}の削除を取り消す` : `${file.originalFilename}を削除対象にする`}
                   disabled={busy}
                   onClick={() => setFileIdsToDelete((current) => current.includes(file.id) ? current.filter((id) => id !== file.id) : [...current, file.id])}
-                ><Trash2 aria-hidden="true" size={18} /></button>
+                >{fileIdsToDelete.includes(file.id) ? <Undo2 aria-hidden="true" size={18} /> : <Trash2 aria-hidden="true" size={18} />}</button>
               </li>
             ))}
-            {filesToAdd.map((path) => <li key={path}>{nameOf(path)}</li>)}
+            {filesToAdd.map((path) => <li className="file-edit-item is-added" key={path}><Plus aria-hidden="true" size={18} /><span className="file-edit-item__name">{nameOf(path)}</span><button className="icon-button" aria-label={`${nameOf(path)}の追加を取り消す`} disabled={busy} onClick={() => setFilesToAdd((current) => current.filter((item) => item !== path))}><X aria-hidden="true" size={18} /></button></li>)}
           </ul>
         </section>
         <div className="dialog-actions">

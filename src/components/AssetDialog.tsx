@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useFileDrop } from "../lib/useFileDrop";
 import { open } from "../lib/dialog";
 import { invoke } from "../lib/api";
 import type { Category, Tag } from "../types";
@@ -28,8 +28,6 @@ export function AssetDialog({ tags, categories, onClose, onDone, onError }: Prop
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [isDropTargetActive, setIsDropTargetActive] = useState(false);
-  const dropTargetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef(title);
   const isBoothUrl = /^(https?:\/\/)?(?:[\w-]+\.)?booth\.pm\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?items\/\d+(?:\.json)?(?:[/?#].*)?$/i.test(productUrl.trim());
   const fetchBoothMetadata = async () => {
@@ -67,43 +65,7 @@ export function AssetDialog({ tags, categories, onClose, onDone, onError }: Prop
     setFiles((current) => [...new Set([...current, ...nextPaths])]);
     if (!titleRef.current) setTitle(titleOf(nextPaths[0]));
   }, []);
-  const isOverDropTarget = useCallback((position: { x: number; y: number }) => {
-    const target = dropTargetRef.current;
-    if (!target) return false;
-    const bounds = target.getBoundingClientRect();
-    const scale = window.devicePixelRatio || 1;
-    const x = position.x / scale;
-    const y = position.y / scale;
-    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
-  }, []);
-  useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void getCurrentWindow()
-      .onDragDropEvent(({ payload }) => {
-        if (payload.type === "leave") {
-          setIsDropTargetActive(false);
-          return;
-        }
-        const isOverTarget = isOverDropTarget(payload.position);
-        if (payload.type === "enter" || payload.type === "over") {
-          setIsDropTargetActive(isOverTarget);
-          return;
-        }
-        setIsDropTargetActive(false);
-        if (!busy && isOverTarget) addFiles(payload.paths);
-      })
-      .then((cleanup) => {
-        if (disposed) cleanup();
-        else unlisten = cleanup;
-      })
-      .catch(() => undefined);
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [addFiles, busy, isOverDropTarget]);
+  const { active: isDropTargetActive, ...dropTarget } = useFileDrop<HTMLDivElement>(busy, addFiles);
   const choose = async () => {
     try {
       const result = await open({
@@ -207,29 +169,8 @@ export function AssetDialog({ tags, categories, onClose, onDone, onError }: Prop
         <section className="file-select">
           <b>登録ファイル</b>
           <div
-            ref={dropTargetRef}
+            {...dropTarget}
             className={`file-select__drop-target${isDropTargetActive ? " is-dragging" : ""}`}
-            onDragEnter={(event) => {
-              event.preventDefault();
-              if (!busy) setIsDropTargetActive(true);
-            }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={(event) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !event.currentTarget.contains(event.relatedTarget)
-              ) {
-                setIsDropTargetActive(false);
-              }
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setIsDropTargetActive(false);
-              const paths = Array.from(event.dataTransfer.files)
-                .map((file) => (file as File & { path?: string }).path)
-                .filter((path): path is string => Boolean(path));
-              if (!busy) addFiles(paths);
-            }}
           >
             <button className="secondary compact" disabled={busy} onClick={() => void choose()}>
               ファイルを選択
