@@ -146,7 +146,7 @@ textarea { min-height: 104px; resize: vertical; }
 .library-header .muted { font-size: .875rem; margin: 4px 0 0; }
 .search { flex: 0 1 320px; }
 .side-section { border-top: 1px solid var(--color-divider); margin-top: 28px; padding-top: 20px; }
-.sidebar-filters { display: grid; flex: 1 1 0; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); min-height: 0; }
+.sidebar-filters { align-content: start; display: grid; flex: 1 1 0; grid-template-rows: fit-content(60%) fit-content(40%); min-height: 0; }
 .sidebar-filters .side-section { display: flex; flex-direction: column; min-height: 0; }
 .sidebar-filters .side-title, .sidebar-filters .tag-filter-search { flex-shrink: 0; }
 .side-title { font-size: .9375rem; margin-bottom: 8px; }
